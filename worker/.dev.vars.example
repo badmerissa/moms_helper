@@ -1,0 +1,8 @@
+# Copy this file to .dev.vars (gitignored) and fill in real values for local dev
+
+BETTER_AUTH_SECRET=change-me-32-byte-random-secret-here
+RESEND_API_KEY=re_your_resend_api_key
+EMAIL_FROM=noreply@yourapp.com
+VAPID_PUBLIC_KEY=your_vapid_public_key
+VAPID_PRIVATE_KEY=your_vapid_private_key
+VAPID_SUBJECT=mailto:admin@yourapp.com

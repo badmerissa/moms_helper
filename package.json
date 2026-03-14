@@ -1,0 +1,11 @@
+{
+  "name": "moms-helper",
+  "private": true,
+  "workspaces": ["worker", "frontend"],
+  "scripts": {
+    "dev:worker": "npm run dev --workspace=worker",
+    "dev:frontend": "npm run dev --workspace=frontend",
+    "build": "npm run build --workspace=worker && npm run build --workspace=frontend",
+    "test": "npm run test --workspace=worker && npm run test --workspace=frontend"
+  }
+}
