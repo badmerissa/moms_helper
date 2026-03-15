@@ -1,15 +1,14 @@
 <template>
   <div class="page">
     <div class="container">
-      <!-- Greeting -->
       <header class="page-header home-header">
         <h1 class="home-greeting">{{ greeting }}, {{ firstName }} 🌸</h1>
         <p class="home-week">{{ postpartumWeek }}</p>
       </header>
 
-      <!-- Hero card: check-in prompt or affirmation -->
+      <!-- Hero card -->
       <section class="section">
-        <div v-if="!checkin.hasCheckedInToday" class="card hero-card" @click="goCheckIn">
+        <div v-if="!checkin.hasCheckedInToday" class="card hero-card" @click="router.push('/checkin')">
           <div class="hero-icon">💬</div>
           <div>
             <h2>How are you feeling today?</h2>
@@ -35,8 +34,8 @@
             v-for="item in timelineItems"
             :key="item.id"
             class="timeline-item"
-            :style="item.type === 'appointment' ? 'cursor:pointer' : ''"
-            @click="item.type === 'appointment' && router.push('/settings/appointments')"
+            :style="item.clickable ? 'cursor:pointer' : ''"
+            @click="item.clickable && router.push('/settings/appointments')"
           >
             <div class="timeline-dot" :class="item.dotClass">{{ item.icon }}</div>
             <div class="timeline-info">
@@ -47,10 +46,9 @@
         </div>
       </section>
 
-      <!-- Empty state -->
       <section v-else-if="checkin.hasCheckedInToday" class="section">
-        <div class="card empty-card">
-          <p>Nothing else on for today. Rest when you can. 💤</p>
+        <div class="card" style="text-align:center; color:var(--color-text-muted);">
+          Nothing else on for today. Rest when you can. 💤
         </div>
       </section>
     </div>
@@ -60,33 +58,28 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { useAuthStore } from '@/stores/auth'
+import { useUserStore } from '@/stores/user'
 import { useCheckInStore } from '@/stores/checkin'
 import { useAppointmentStore } from '@/stores/appointments'
 import { useReminderStore } from '@/stores/reminders'
 
 const router = useRouter()
-const auth = useAuthStore()
+const user = useUserStore()
 const checkin = useCheckInStore()
 const appointments = useAppointmentStore()
 const reminders = useReminderStore()
 
-const firstName = computed(() => auth.user?.name?.split(' ')[0] ?? '')
+const firstName = computed(() => user.profile?.name?.split(' ')[0] ?? '')
 
 const greeting = computed(() => {
   const h = new Date().getHours()
-  if (h < 12) return 'Good morning'
-  if (h < 18) return 'Good afternoon'
-  return 'Good evening'
+  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
 })
 
 const postpartumWeek = computed(() => {
-  if (!auth.user?.baby_dob) return ''
-  const dob = new Date(auth.user.baby_dob)
-  const now = new Date()
-  const days = Math.floor((now.getTime() - dob.getTime()) / (1000 * 60 * 60 * 24))
-  const week = Math.floor(days / 7) + 1
-  return `Week ${week}`
+  if (!user.profile?.babyDob) return ''
+  const days = Math.floor((Date.now() - new Date(user.profile.babyDob).getTime()) / 86400000)
+  return `Week ${Math.floor(days / 7) + 1}`
 })
 
 const affirmations = [
@@ -96,21 +89,10 @@ const affirmations = [
   'You\'re stronger than you know.',
   'It\'s okay to take it one hour at a time.',
   'You deserve rest and kindness.',
-  'Asking for help is a superpower.',
 ]
-const affirmation = computed(() => {
-  const idx = new Date().getDate() % affirmations.length
-  return affirmations[idx]
-})
+const affirmation = computed(() => affirmations[new Date().getDate() % affirmations.length])
 
-interface TimelineItem {
-  id: string
-  type: 'appointment' | 'reminder'
-  icon: string
-  dotClass: string
-  title: string
-  subtitle: string
-}
+interface TimelineItem { id: string; icon: string; dotClass: string; title: string; subtitle: string; clickable: boolean }
 
 const timelineItems = computed<TimelineItem[]>(() => {
   const items: TimelineItem[] = []
@@ -118,55 +100,44 @@ const timelineItems = computed<TimelineItem[]>(() => {
   for (const appt of appointments.upcomingToday) {
     items.push({
       id: appt.id,
-      type: 'appointment',
       icon: appt.type === 'mom' ? '👩' : '👶',
       dotClass: appt.type,
       title: appt.title,
       subtitle: [appt.time, appt.type === 'baby' ? 'Baby' : 'Your appointment'].filter(Boolean).join(' · '),
+      clickable: true,
     })
   }
 
-  // Active reminders as timeline items
   for (const r of reminders.activeReminders) {
     items.push({
       id: r.id,
-      type: 'reminder',
       icon: r.type === 'water' ? '💧' : r.type === 'medication' ? '💊' : r.type === 'food' ? '🍽️' : '🌸',
       dotClass: 'reminder',
       title: r.label,
       subtitle: r.time,
+      clickable: false,
     })
   }
 
   return items
     .sort((a, b) => {
-      const timeA = a.type === 'appointment'
-        ? appointments.upcomingToday.find(x => x.id === a.id)?.time ?? ''
-        : reminders.reminders.find(x => x.id === a.id)?.time ?? ''
-      const timeB = a.type === 'appointment'
-        ? appointments.upcomingToday.find(x => x.id === b.id)?.time ?? ''
-        : reminders.reminders.find(x => x.id === b.id)?.time ?? ''
-      return timeA.localeCompare(timeB)
+      const timeOf = (item: TimelineItem) =>
+        appointments.upcomingToday.find(x => x.id === item.id)?.time
+        ?? reminders.reminders.find(x => x.id === item.id)?.time
+        ?? ''
+      return timeOf(a).localeCompare(timeOf(b))
     })
     .slice(0, 6)
 })
 
-function goCheckIn() {
-  router.push('/checkin')
-}
-
 onMounted(async () => {
-  await Promise.all([
-    checkin.load(),
-    appointments.load(),
-    reminders.load(),
-  ])
+  await Promise.all([checkin.load(), appointments.load(), reminders.load()])
 })
 </script>
 
 <style scoped>
 .home-header { margin-bottom: 20px; }
-.home-greeting { font-size: 1.5rem; color: var(--color-text); }
+.home-greeting { font-size: 1.5rem; }
 .home-week { color: var(--color-text-muted); font-size: 0.9rem; margin-top: 2px; }
 
 .hero-card {
@@ -186,6 +157,4 @@ onMounted(async () => {
 .hero-done { cursor: default; border-color: var(--color-border); }
 .hero-done:hover { border-color: var(--color-border); }
 .affirmation { font-style: italic; color: var(--color-primary); }
-
-.empty-card { text-align: center; color: var(--color-text-muted); }
 </style>

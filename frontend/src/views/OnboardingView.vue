@@ -1,7 +1,6 @@
 <template>
   <div class="onboarding-page">
     <div class="onboarding-container">
-      <!-- Step indicator -->
       <div class="step-indicator">
         <div v-for="i in 3" :key="i" class="step-dot" :class="{ active: step === i, done: step > i }" />
       </div>
@@ -29,13 +28,8 @@
         <div v-else-if="step === 2" key="step2" class="step-content">
           <p class="step-emoji">🍼</p>
           <h2>When was your baby born?</h2>
-          <p class="step-desc">This helps us calculate your postpartum week.</p>
-          <input
-            v-model="babyDob"
-            type="date"
-            class="input"
-            :max="todayDate"
-          />
+          <p class="step-desc">This helps us work out your postpartum week.</p>
+          <input v-model="babyDob" type="date" class="input" :max="todayDate" />
           <button class="btn btn-primary" :disabled="!babyDob" @click="nextStep">
             Continue →
           </button>
@@ -45,23 +39,17 @@
         <div v-else-if="step === 3" key="step3" class="step-content">
           <p class="step-emoji">🌅</p>
           <h2>When's a good time for your daily check-in?</h2>
-          <p class="step-desc">We'll send you a gentle reminder at this time every day.</p>
-          <input
-            v-model="checkinTime"
-            type="time"
-            class="input"
-          />
-          <button class="btn btn-primary" :disabled="loading" @click="completeOnboarding">
-            <span v-if="loading">Setting up…</span>
+          <p class="step-desc">We'll remind you at this time every day.</p>
+          <input v-model="checkinTime" type="time" class="input" />
+          <button class="btn btn-primary" :disabled="saving" @click="finish">
+            <span v-if="saving">Setting up…</span>
             <span v-else>Let's go 💜</span>
           </button>
-          <button class="btn btn-ghost" @click="completeOnboarding">
+          <button class="btn btn-ghost" :disabled="saving" @click="finish">
             Skip, use 10am
           </button>
         </div>
       </transition>
-
-      <p v-if="error" class="onboard-error">{{ error }}</p>
     </div>
   </div>
 </template>
@@ -69,47 +57,43 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { useAuthStore } from '@/stores/auth'
-import { api } from '@/api'
-import { registerPushSubscription } from '@/push'
+import { useUserStore } from '@/stores/user'
+import { requestNotificationPermission, scheduleCheckinReminder } from '@/notifications'
 
-const auth = useAuthStore()
 const router = useRouter()
+const user = useUserStore()
 
 const step = ref(1)
 const name = ref('')
 const babyDob = ref('')
 const checkinTime = ref('10:00')
-const loading = ref(false)
-const error = ref('')
+const saving = ref(false)
 
 const todayDate = computed(() => new Date().toISOString().split('T')[0])
 
 function nextStep() {
-  if (step.value < 3) step.value++
+  step.value++
 }
 
-async function completeOnboarding() {
-  loading.value = true
-  error.value = ''
+async function finish() {
+  saving.value = true
   try {
-    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
-    const user = await api.users.onboard({
+    await user.completeOnboarding({
       name: name.value.trim(),
-      baby_dob: babyDob.value,
-      timezone,
-      checkin_time: checkinTime.value || '10:00',
+      babyDob: babyDob.value,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      checkinTime: checkinTime.value || '10:00',
     })
-    auth.setUser(user)
 
-    // Request push permission after explaining why
-    await registerPushSubscription()
+    // Ask for notification permission now that user understands the value
+    const granted = await requestNotificationPermission()
+    if (granted && user.profile) {
+      scheduleCheckinReminder(user.profile)
+    }
 
     router.replace('/')
-  } catch (err) {
-    error.value = 'Something went wrong. Please try again.'
   } finally {
-    loading.value = false
+    saving.value = false
   }
 }
 </script>
@@ -139,6 +123,4 @@ async function completeOnboarding() {
 .step-emoji { font-size: 3rem; }
 .step-content h2 { font-size: 1.4rem; }
 .step-desc { color: var(--color-text-muted); margin: -4px 0 4px; }
-
-.onboard-error { color: var(--color-danger); font-size: 0.875rem; text-align: center; margin-top: 8px; }
 </style>

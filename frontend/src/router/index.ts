@@ -1,78 +1,62 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { useAuthStore } from '@/stores/auth'
+import { useUserStore } from '@/stores/user'
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
     {
-      path: '/login',
-      name: 'login',
-      component: () => import('@/views/AuthView.vue'),
-      meta: { requiresAuth: false },
+      path: '/',
+      name: 'home',
+      component: () => import('@/views/HomeView.vue'),
     },
     {
       path: '/onboarding',
       name: 'onboarding',
       component: () => import('@/views/OnboardingView.vue'),
-      meta: { requiresAuth: true },
-    },
-    {
-      path: '/',
-      name: 'home',
-      component: () => import('@/views/HomeView.vue'),
-      meta: { requiresAuth: true },
     },
     {
       path: '/checkin',
       name: 'checkin',
       component: () => import('@/views/CheckInView.vue'),
-      meta: { requiresAuth: true },
     },
     {
       path: '/help',
       name: 'help',
       component: () => import('@/views/HelpView.vue'),
-      meta: { requiresAuth: true },
     },
     {
       path: '/settings',
       name: 'settings',
       component: () => import('@/views/SettingsView.vue'),
-      meta: { requiresAuth: true },
     },
     {
       path: '/settings/appointments',
       name: 'appointments',
       component: () => import('@/views/AppointmentsView.vue'),
-      meta: { requiresAuth: true },
     },
     {
       path: '/privacy',
       name: 'privacy',
       component: () => import('@/views/PrivacyView.vue'),
-      meta: { requiresAuth: false },
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
 
 router.beforeEach(async (to) => {
-  const auth = useAuthStore()
+  const user = useUserStore()
 
-  // Initialize auth state once
-  if (!auth.initialized) {
-    await auth.init()
+  if (!user.initialized) {
+    await user.load()
   }
 
-  if (to.meta.requiresAuth && !auth.isLoggedIn) {
-    return { name: 'login' }
+  // First-time user — send to onboarding (except if already going there or to privacy)
+  if (user.needsOnboarding && to.name !== 'onboarding' && to.name !== 'privacy') {
+    return { name: 'onboarding' }
   }
 
-  if (to.meta.requiresAuth && auth.isLoggedIn && auth.needsOnboarding) {
-    if (to.name !== 'onboarding') return { name: 'onboarding' }
-  }
-
-  if (!to.meta.requiresAuth && auth.isLoggedIn && to.name === 'login') {
+  // Onboarded user trying to hit /onboarding — send home
+  if (!user.needsOnboarding && to.name === 'onboarding') {
     return { name: 'home' }
   }
 })
