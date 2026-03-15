@@ -1,7 +1,6 @@
 <template>
   <div class="page">
     <div class="container">
-      <!-- Already done today -->
       <div v-if="checkin.hasCheckedInToday && !justCompleted" class="checkin-done">
         <div class="done-icon">💜</div>
         <h2>You've already checked in today</h2>
@@ -9,7 +8,6 @@
         <router-link to="/" class="btn btn-secondary" style="margin-top: 16px;">Back home</router-link>
       </div>
 
-      <!-- Just completed -->
       <div v-else-if="justCompleted" class="checkin-done">
         <div class="done-icon">🌸</div>
         <h2>Thank you for checking in</h2>
@@ -17,13 +15,11 @@
         <router-link to="/" class="btn btn-primary" style="margin-top: 16px;">Back home</router-link>
       </div>
 
-      <!-- Check-in flow -->
       <div v-else>
         <header class="page-header">
           <h1>Daily check-in</h1>
         </header>
 
-        <!-- Step indicator -->
         <div class="step-indicator">
           <div v-for="i in 3" :key="i" class="step-dot" :class="{ active: step === i, done: step > i }" />
         </div>
@@ -34,22 +30,17 @@
             <h2>How are you feeling today, {{ firstName }}?</h2>
             <div class="mood-grid" style="margin-top: 20px;">
               <button
-                v-for="option in moodOptions"
-                :key="option.value"
+                v-for="opt in moodOptions"
+                :key="opt.value"
                 class="mood-btn"
-                :class="{ selected: mood === option.value }"
-                @click="mood = option.value"
+                :class="{ selected: mood === opt.value }"
+                @click="mood = opt.value"
               >
-                <span class="mood-emoji">{{ option.emoji }}</span>
-                <span class="mood-label">{{ option.label }}</span>
+                <span class="mood-emoji">{{ opt.emoji }}</span>
+                <span class="mood-label">{{ opt.label }}</span>
               </button>
             </div>
-            <button
-              class="btn btn-primary"
-              style="margin-top: 20px;"
-              :disabled="!mood"
-              @click="step = 2"
-            >
+            <button class="btn btn-primary" style="margin-top: 20px;" :disabled="!mood" @click="step = 2">
               Continue →
             </button>
           </div>
@@ -62,8 +53,8 @@
             <div v-if="reminders.hasWaterReminder" class="nudge-card">
               <p class="nudge-question">Had some water today? 💧</p>
               <div class="nudge-actions">
-                <button class="nudge-btn yes" :class="{ 'selected-yes': nudgeWater === true }" @click="setNudge('water', true)">Yes ✓</button>
-                <button class="nudge-btn no" :class="{ 'selected-no': nudgeWater === false }" @click="setNudge('water', false)">Not yet</button>
+                <button class="nudge-btn yes" :class="{ 'selected-yes': nudgeWater === true }" @click="nudgeWater = true">Yes ✓</button>
+                <button class="nudge-btn no" :class="{ 'selected-no': nudgeWater === false }" @click="nudgeWater = false">Not yet</button>
               </div>
               <div v-if="nudgeWater === false" class="nudge-response">Go grab a glass — you deserve it 💧</div>
             </div>
@@ -71,8 +62,8 @@
             <div v-if="reminders.hasFoodReminder" class="nudge-card">
               <p class="nudge-question">Eaten something? 🍽️</p>
               <div class="nudge-actions">
-                <button class="nudge-btn yes" :class="{ 'selected-yes': nudgeFood === true }" @click="setNudge('food', true)">Yes ✓</button>
-                <button class="nudge-btn no" :class="{ 'selected-no': nudgeFood === false }" @click="setNudge('food', false)">Not yet</button>
+                <button class="nudge-btn yes" :class="{ 'selected-yes': nudgeFood === true }" @click="nudgeFood = true">Yes ✓</button>
+                <button class="nudge-btn no" :class="{ 'selected-no': nudgeFood === false }" @click="nudgeFood = false">Not yet</button>
               </div>
               <div v-if="nudgeFood === false" class="nudge-response">Even a biscuit counts. You've got this 🍽️</div>
             </div>
@@ -80,8 +71,8 @@
             <div v-if="reminders.hasMedicationReminder" class="nudge-card">
               <p class="nudge-question">Taken {{ medicationLabel }}? 💊</p>
               <div class="nudge-actions">
-                <button class="nudge-btn yes" :class="{ 'selected-yes': nudgeMed === true }" @click="setNudge('med', true)">Yes ✓</button>
-                <button class="nudge-btn no" :class="{ 'selected-no': nudgeMed === false }" @click="setNudge('med', false)">Not yet</button>
+                <button class="nudge-btn yes" :class="{ 'selected-yes': nudgeMed === true }" @click="nudgeMed = true">Yes ✓</button>
+                <button class="nudge-btn no" :class="{ 'selected-no': nudgeMed === false }" @click="nudgeMed = false">Not yet</button>
               </div>
               <div v-if="nudgeMed === false" class="nudge-response">No worries — just a reminder 💊</div>
             </div>
@@ -95,21 +86,12 @@
           <div v-else-if="step === 3" key="note" class="step-content">
             <h2>Anything you want to get off your chest?</h2>
             <p style="margin-bottom: 16px; font-size: 0.875rem;">Completely optional — this is just for you.</p>
-            <textarea
-              v-model="note"
-              class="input"
-              placeholder="Today I felt…"
-              rows="4"
-            />
-            <button
-              class="btn btn-primary"
-              :disabled="checkin.submitting"
-              @click="submitCheckIn"
-            >
+            <textarea v-model="note" class="input" placeholder="Today I felt…" rows="4" />
+            <button class="btn btn-primary" :disabled="checkin.submitting" @click="submit">
               <span v-if="checkin.submitting">Saving…</span>
               <span v-else>Done 💜</span>
             </button>
-            <button class="btn btn-ghost" :disabled="checkin.submitting" @click="submitCheckIn">
+            <button class="btn btn-ghost" :disabled="checkin.submitting" @click="submit">
               Skip, I'm done
             </button>
           </div>
@@ -121,11 +103,11 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { useAuthStore } from '@/stores/auth'
+import { useUserStore } from '@/stores/user'
 import { useCheckInStore } from '@/stores/checkin'
 import { useReminderStore } from '@/stores/reminders'
 
-const auth = useAuthStore()
+const user = useUserStore()
 const checkin = useCheckInStore()
 const reminders = useReminderStore()
 
@@ -137,7 +119,7 @@ const nudgeFood = ref<boolean | null>(null)
 const nudgeMed = ref<boolean | null>(null)
 const justCompleted = ref(false)
 
-const firstName = computed(() => auth.user?.name?.split(' ')[0] ?? '')
+const firstName = computed(() => user.profile?.name?.split(' ')[0] ?? '')
 
 const moodOptions = [
   { value: 1, emoji: '😔', label: 'Struggling' },
@@ -151,23 +133,15 @@ const affirmations = [
   'You\'re doing a brilliant job.',
   'Every day you show up is enough.',
   'Your baby is lucky to have you.',
-  'You\'re stronger than you know.',
   'Taking a moment for yourself matters.',
 ]
 const affirmation = computed(() => affirmations[new Date().getDate() % affirmations.length])
 
-const medicationLabel = computed(() => {
-  const med = reminders.reminders.find((r) => r.type === 'medication' && r.active)
-  return med?.label ?? 'your medication'
-})
+const medicationLabel = computed(() =>
+  reminders.reminders.find(r => r.type === 'medication' && r.active)?.label ?? 'your medication'
+)
 
-function setNudge(type: 'water' | 'food' | 'med', value: boolean) {
-  if (type === 'water') nudgeWater.value = value
-  else if (type === 'food') nudgeFood.value = value
-  else nudgeMed.value = value
-}
-
-async function submitCheckIn() {
+async function submit() {
   if (!mood.value) return
   await checkin.submit(mood.value, note.value.trim() || undefined)
   justCompleted.value = true
@@ -179,11 +153,7 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.step-content {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
+.step-content { display: flex; flex-direction: column; gap: 0; }
 .step-content h2 { margin-bottom: 4px; }
 
 .checkin-done {

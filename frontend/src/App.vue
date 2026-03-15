@@ -1,84 +1,88 @@
 <template>
   <div class="app-root">
-    <!-- Offline banner -->
-    <div v-if="!isOnline" class="offline-banner">
-      You're offline — showing cached data
-    </div>
-
-    <!-- Notification re-enable banner -->
-    <div
-      v-if="showNotifBanner"
-      class="notif-banner"
-    >
-      <span>🔔 Enable notifications to get your daily check-in reminder.</span>
+    <!-- Notification enable banner (shown if permission not yet asked) -->
+    <div v-if="showNotifBanner" class="notif-banner">
+      <span>🔔 Enable notifications for your daily check-in reminder.</span>
       <button @click="enableNotifications">Enable</button>
     </div>
 
-    <!-- Main router view -->
     <router-view v-slot="{ Component }">
       <transition name="fade" mode="out-in">
         <component :is="Component" />
       </transition>
     </router-view>
 
-    <!-- Bottom nav (only when logged in and onboarded) -->
     <BottomNav v-if="showNav" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { useAuthStore } from '@/stores/auth'
+import { useUserStore } from '@/stores/user'
+import { useReminderStore } from '@/stores/reminders'
 import { useCheckInStore } from '@/stores/checkin'
-import { getNotificationPermission, registerPushSubscription, getExistingSubscription } from '@/push'
+import {
+  getNotificationPermission,
+  requestNotificationPermission,
+  scheduleReminders,
+  scheduleCheckinReminder,
+} from '@/notifications'
 import BottomNav from '@/components/BottomNav.vue'
 
-const auth = useAuthStore()
-const checkin = useCheckInStore()
 const route = useRoute()
+const user = useUserStore()
+const reminders = useReminderStore()
+const checkin = useCheckInStore()
 
-const isOnline = ref(navigator.onLine)
 const showNotifBanner = ref(false)
 
+const noNavRoutes = new Set(['onboarding', 'privacy'])
 const showNav = computed(
-  () => auth.isLoggedIn && !auth.needsOnboarding &&
-    !['login', 'onboarding'].includes(route.name as string)
+  () => !user.needsOnboarding && !noNavRoutes.has(route.name as string)
 )
-
-function onOnline() {
-  isOnline.value = true
-  if (auth.isLoggedIn) checkin.syncPending()
-}
-function onOffline() { isOnline.value = false }
-
-async function checkNotificationBanner() {
-  if (!auth.isLoggedIn || auth.needsOnboarding) return
-  const perm = getNotificationPermission()
-  if (perm === 'denied' || perm === 'default') {
-    const sub = await getExistingSubscription()
-    showNotifBanner.value = !sub
-  }
-}
 
 async function enableNotifications() {
   showNotifBanner.value = false
-  await registerPushSubscription()
+  const granted = await requestNotificationPermission()
+  if (granted && user.profile) {
+    scheduleReminders(reminders.reminders, user.profile)
+    if (!checkin.hasCheckedInToday) scheduleCheckinReminder(user.profile)
+  }
+}
+
+function maybeShowNotifBanner() {
+  const perm = getNotificationPermission()
+  showNotifBanner.value = perm === 'default' && !user.needsOnboarding
+}
+
+function rescheduleNotifications() {
+  if (!user.profile || getNotificationPermission() !== 'granted') return
+  scheduleReminders(reminders.reminders, user.profile)
+  if (!checkin.hasCheckedInToday) scheduleCheckinReminder(user.profile)
 }
 
 onMounted(async () => {
-  window.addEventListener('online', onOnline)
-  window.addEventListener('offline', onOffline)
-  await checkNotificationBanner()
+  await user.load()
+  if (!user.needsOnboarding) {
+    await Promise.all([reminders.load(), checkin.load()])
+    maybeShowNotifBanner()
+    rescheduleNotifications()
+  }
+
+  // Reschedule when app comes back to foreground
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') rescheduleNotifications()
+  })
 })
 
-onUnmounted(() => {
-  window.removeEventListener('online', onOnline)
-  window.removeEventListener('offline', onOffline)
-})
-
-watch(() => auth.isLoggedIn, async (v) => {
-  if (v) await checkNotificationBanner()
+// Re-run when user completes onboarding
+watch(() => user.needsOnboarding, async (needs) => {
+  if (!needs) {
+    await Promise.all([reminders.load(), checkin.load()])
+    maybeShowNotifBanner()
+    rescheduleNotifications()
+  }
 })
 </script>
 
